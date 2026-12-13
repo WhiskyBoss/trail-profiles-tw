@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>台灣步道縱剖面｜海拔剖面・難度・配速計算</title>
+<meta name="description" content="12 條台灣經典步道的示意海拔縱剖面、爬升、難度模型、雙步道比較與配速計算機。">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:#101820;color:#e8f0f2;line-height:1.55}
+header{padding:2rem 1rem 1rem;text-align:center;background:radial-gradient(900px 420px at 50% -10%,#b5651d44,transparent),linear-gradient(180deg,#1b2a38,#101820)}
+h1{margin:.2rem 0;font-size:clamp(1.8rem,6vw,3rem)}.sub{color:#b8cdd6;max-width:760px;margin:.4rem auto}
+main{max-width:1100px;margin:0 auto;padding:1rem}
+.panel{background:#18242f;border:1px solid #ffffff1f;border-radius:18px;padding:1rem;margin:1rem 0}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.7rem}
+label{font-size:.85rem;color:#b8cdd6;display:block}select,input{width:100%;padding:.65rem;border-radius:10px;border:1px solid #ffffff33;background:#101820;color:#e8f0f2;font-size:1rem;margin-top:.25rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:1rem}
+.card{background:#1c2b38;border:1px solid #ffffff1c;border-radius:18px;padding:1rem;cursor:pointer;text-align:left;color:inherit;width:100%;font:inherit}.card:hover,.card:focus{border-color:#ffb35c;outline:none}
+.card h3{margin:.2rem 0;font-size:1.2rem}.small{font-size:.88rem;color:#c4d8e0}.muted{color:#93a9b4;font-size:.88rem}
+.badges{display:flex;gap:.35rem;flex-wrap:wrap;margin:.5rem 0}.badge{font-size:.78rem;padding:.15rem .55rem;border-radius:999px;background:#ffffff18}
+.badge.d1{background:#245c3a}.badge.d2{background:#4a6420}.badge.d3{background:#8a5a12}.badge.d4{background:#9a4a1a}.badge.d5{background:#8e2f2f}
+.kpis{display:flex;gap:1rem;flex-wrap:wrap;margin:.5rem 0}.kpi b{display:block;font-size:1.15rem;color:#ffb35c}.kpi span{font-size:.78rem;color:#93a9b4}
+table{width:100%;border-collapse:collapse}th,td{padding:.45rem .5rem;border-bottom:1px solid #ffffff1c;text-align:left;vertical-align:top}th{color:#b8cdd6}
+button.action{background:#b5651d;color:#fff;border:0;border-radius:12px;padding:.7rem 1.2rem;font-size:1rem;cursor:pointer;font-weight:700}button.action:hover{background:#cf7726}
+button.ghost{background:transparent;color:#e8f0f2;border:1px solid #ffffff44;border-radius:12px;padding:.65rem 1.1rem;cursor:pointer;font-size:1rem}
+#detail{display:none}#detail.open{display:block}
+svg.profile{width:100%;height:auto;background:#101820;border-radius:12px}
+.warn{background:#3a2a12;border:1px solid #ffb35c66;border-radius:12px;padding:.7rem 1rem}
+footer{max-width:1100px;margin:0 auto;padding:1.5rem 1rem 3rem;color:#93a9b4;font-size:.9rem;border-top:1px solid #ffffff1c}
+.empty{text-align:center;padding:2.5rem 1rem;color:#b8cdd6}
+input[type=range]{accent-color:#ffb35c}
+</style>
+</head>
+<body>
+<header>
+  <div style="font-size:2.4rem">🥾⛰️📈</div>
+  <h1>台灣步道縱剖面</h1>
+  <p class="sub">12 條經典步道的海拔縱剖面（示意）、距離、爬升、預估時間與難度模型，還能兩條步道疊圖比較、用配速計算機推估抵達時間。</p>
+  <p class="muted">⚠️ 所有剖面與里程／海拔均為<strong>示意約略值</strong>，非官方路線資訊；出發前請查林業及自然保育署、國家公園署公告與入園／入山規定。</p>
+</header>
+<main>
+  <section class="panel" aria-label="篩選">
+    <div class="controls">
+      <label>🔍 搜尋步道<input id="searchInput" type="search" placeholder="例如：玉山、抹茶、古道"></label>
+      <label>區域
+        <select id="regionFilter"><option value="all">全部區域</option><option>北</option><option>中</option><option>南</option><option>東</option></select></label>
+      <label>難度（模型評級）
+        <select id="diffFilter"><option value="all">全部難度</option><option value="1">1・輕鬆</option><option value="2">2・入門</option><option value="3">3・進階</option><option value="4">4・挑戰</option><option value="5">5・艱難</option></select></label>
+      <label>排序
+        <select id="sortSelect"><option value="default">推薦順序</option><option value="gainDesc">總爬升最高</option><option value="distDesc">距離最長</option><option value="altDesc">最高點最高</option><option value="diffDesc">難度最高</option><option value="timeAsc">預估時間最短</option></select></label>
+    </div>
+    <p class="small" id="resultCount" aria-live="polite"></p>
+  </section>
+
+  <section class="panel" id="detail" aria-live="polite"></section>
+  <section class="grid" id="grid"></section>
+  <div class="empty" id="empty" hidden>🌫️ 找不到符合的步道，試著放寬篩選。</div>
+
+  <section class="panel">
+    <h2>⚖️ 雙步道比較</h2>
+    <p class="small">選兩條步道疊圖比較：橫軸以各自總距離正規化（0–100%），縱軸為海拔（公尺）。注意兩條步道實際距離不同，疊圖只比「形狀與海拔」，表格比實際數字。</p>
+    <div class="controls">
+      <label>步道 A<select id="cmpA"></select></label>
+      <label>步道 B<select id="cmpB"></select></label>
+    </div>
+    <div id="cmpChart" style="margin-top:.8rem"></div>
+    <div id="cmpTable"></div>
+  </section>
+
+  <section class="panel">
+    <h2>⏱️ 配速計算機</h2>
+    <p class="small">以 Naismith 法則為基礎：時間 ≈ 距離 ÷ 平地速度 ＋ 總爬升 ÷ 600（小時），再依體能、背包重量與休息比例調整。僅供行程規劃約略參考。</p>
+    <div class="controls">
+      <label>步道<select id="paceTrail"></select></label>
+      <label>平地速度 <span id="paceSpeedVal"></span><input id="paceSpeed" type="range" min="2" max="6" step="0.5" value="4"></label>
+      <label>體能等級
+        <select id="paceFitness"><option value="1.25">新手／少運動（×1.25 時間）</option><option value="1" selected>一般健行者（×1.0）</option><option value="0.85">常爬山（×0.85）</option><option value="0.7">越野跑等級（×0.7）</option></select></label>
+      <label>背包重量 <span id="pacePackVal"></span><input id="pacePack" type="range" min="0" max="20" step="1" value="6"></label>
+      <label>出發時間<input id="paceStart" type="time" value="06:00"></label>
+      <label>休息比例
+        <select id="paceRest"><option value="0">幾乎不停</option><option value="0.1" selected>約 10%（每小時休 6 分）</option><option value="0.2">約 20%（悠閒）</option><option value="0.33">約 33%（拍照團）</option></select></label>
+    </div>
+    <div id="paceResult" style="margin-top:.8rem"></div>
+  </section>
+
+  <section class="panel">
+    <h2>📐 難度模型說明</h2>
+    <p class="small">難度分數（0–100，約略模型）＝ 距離分（每 km 1.2 分，上限 30）＋ 爬升分（每 100 m 爬升 2.2 分，上限 40）＋ 高海拔分（最高點超過 2,500 m 後每 100 m 加 1 分，上限 15）＋ 技術分（地形／暴露感 0–3 級 × 5，上限 15）。分數對應：&lt;15 輕鬆、15–30 入門、30–50 進階、50–70 挑戰、≥70 艱難。此為本站自訂教學模型，非官方分級。</p>
+  </section>
+</main>
+<footer>
+  <p><strong>安全免責聲明</strong>：本站為非官方、非營利教育用途之個人整理網站，與林業及自然保育署、國家公園署無關。所有步道剖面、里程、海拔、時間與難度均為示意約略值，可能與現況不符（封閉、改道、落石、積雪等）。<strong>出發前務必查詢林業署／國家公園最新公告</strong>，辦理入園／入山許可，評估天氣與自身體能，攜帶足夠裝備、飲水與通訊設備，並告知親友行程。登山活動具風險，請量力而為。</p>
+</footer>
+<script>
+'use strict';
+// 里程/海拔為示意約略值（教學用途），非官方路線資訊。
+// points: [累計距離 km, 海拔 m, 地標（可空）]
+const TRAILS=[
+{id:'yushan',name:'玉山主峰線',region:'中',emoji:'🏔️',tech:2,permit:'需入園許可與排雲山莊抽籤（約略）',desc:'台灣最高峰（3,952 m）經典路線，塔塔加登山口經排雲山莊登頂，碎石坡與鐵鍊段需注意。',points:[[0,2610,'塔塔加登山口'],[1.7,2700,'孟祿亭'],[2.7,2760,'玉山前峰登山口'],[5,3000,'西峰下觀景台'],[6.7,3150,'大峭壁'],[8.5,3402,'排雲山莊'],[9.7,3650,'主北峰叉路'],[10.5,3850,'風口'],[10.9,3952,'玉山主峰']]},
+{id:'xueshan',name:'雪山主峰線',region:'中',emoji:'❄️',tech:2,permit:'需入園許可（約略）',desc:'雪山主峰（3,886 m），經七卡山莊、哭坡、雪山東峰與黑森林、圈谷登頂。',points:[[0,2140,'雪山登山口'],[2,2463,'七卡山莊'],[3.7,3000,'哭坡觀景台'],[5,3201,'雪山東峰'],[6,3100,'三六九山莊'],[7.8,3400,'黑森林'],[9.8,3650,'圈谷'],[10.9,3886,'雪山主峰']]},
+{id:'jiaming',name:'嘉明湖步道',region:'東',emoji:'💧',tech:2,permit:'需入山／山屋申請（約略）',desc:'向陽登山口經向陽山、三叉山至「天使的眼淚」嘉明湖，高山湖泊與草原風光。',points:[[0,2312,'向陽登山口'],[2.6,2700,'松濤營地'],[4.3,2880,'向陽山屋'],[6,3300,'向陽名樹'],[7.4,3603,'向陽山'],[8.4,3380,'嘉明湖避難山屋'],[11,3496,'三叉山'],[13,3310,'嘉明湖']]},
+{id:'hehuan-north',name:'合歡北峰步道',region:'中',emoji:'🌄',tech:1,permit:'一般步道（約略）',desc:'小風口登山口陡上稜線，合歡北峰（3,422 m）是百岳入門熱門路線，玉山圓柏與反射板。',points:[[0,2975,'小風口登山口'],[0.5,3150,'陡坡段'],[1.2,3300,'稜線'],[1.9,3380,'反射板'],[2.3,3422,'合歡北峰']]},
+{id:'yangmingshan',name:'陽明山七星山段',region:'北',emoji:'🌋',tech:1,permit:'一般步道（約略）',desc:'冷水坑經七星山東峰、主峰（1,120 m，台北市最高峰）下小油坑，火山地形與硫磺噴氣孔。',points:[[0,740,'冷水坑'],[1,860,'七星公園叉路'],[1.8,1107,'七星山東峰'],[2.1,1120,'七星山主峰'],[3.4,950,'下坡段'],[4.6,800,'小油坑橋'],[5.6,800,'小油坑']]},
+{id:'matcha',name:'抹茶山（聖母登山步道）',region:'北',emoji:'🍵',tech:1,permit:'一般步道（約略）',desc:'宜蘭礁溪五峰旗經通天橋陡上聖母山莊，山頂抹茶色稜線草原爆紅。',points:[[0,100,'五峰旗停車場'],[1.5,250,'聖母朝聖地'],[3.7,450,'通天橋'],[4.6,700,'陡上石階段'],[5.3,880,'聖母山莊'],[5.6,950,'抹茶山觀景平台']]},
+{id:'zhuilu',name:'錐麓古道',region:'東',emoji:'🧗',tech:3,permit:'需入園許可、有人數管制（約略）',desc:'太魯閣峽谷絕壁上的古道，燕子口至斷崖駐在所段，暴露感強，懼高者慎入。',points:[[0,300,'燕子口'],[0.5,420,'巴達岡駐在所'],[1.5,600,'絕壁段起點'],[2.5,720,'錐麓斷崖'],[3.1,765,'斷崖駐在所（折返點）']]},
+{id:'mianyue',name:'阿里山眠月線',region:'中',emoji:'🚂',tech:2,permit:'需申請進入一葉蘭保護區（約略）',desc:'舊鐵道平緩步道，經隧道與高空鐵橋至石猴車站，崩塌段與鐵橋需謹慎。',points:[[0,2216,'阿里山車站'],[1.5,2250,'沼平車站'],[3,2280,'塔山車站'],[4.5,2300,'明隧道崩塌段'],[6.5,2310,'眠月車站'],[9.2,2318,'石猴車站']]},
+{id:'xiakelo',name:'霞喀羅國家步道',region:'北',emoji:'🍁',tech:1,permit:'一般步道、養老段需留意接駁（約略）',desc:'新竹石鹿至養老全段約 22 km，楓紅、吊橋與泰雅部落遺址，經典長距離古道。',points:[[0,1600,'石鹿登山口'],[3,1750,'田村台駐在所'],[6,1900,'霞喀羅大山登山口'],[10.5,1850,'白石吊橋'],[13,1950,'白石駐在所'],[16,1800,'武神駐在所'],[19,1600,'馬鞍駐在所'],[22,1400,'養老登山口']]},
+{id:'beidawu',name:'北大武山步道',region:'南',emoji:'⛰️',tech:2,permit:'需入山許可／檜谷山莊申請（約略）',desc:'南台灣屏障北大武山（3,092 m），經檜谷山莊、大武神木與稜線登頂，雲海著名。',points:[[0,1200,'新登山口'],[2.8,1500,'舊登山口'],[4.2,2100,'檜谷山莊'],[5.5,2500,'大武神木'],[7,2850,'稜線段'],[8.2,3000,'假山頭'],[9,3092,'北大武山']]},
+{id:'qilai',name:'奇萊南華線',region:'中',emoji:'🌅',tech:2,permit:'需入園許可／天池山莊抽籤（約略）',desc:'屯原登山口經雲海保線所、天池山莊登奇萊南峰（3,358 m），金色草原日出。',points:[[0,2000,'屯原登山口'],[4.5,2360,'雲海保線所'],[8,2600,'大崩壁段'],[13,2860,'天池山莊'],[14.5,3100,'天池'],[16,3358,'奇萊南峰']]},
+{id:'tefuye',name:'特富野古道',region:'中',emoji:'🌲',tech:0,permit:'一般步道（約略）',desc:'阿里山自忠至特富野部落，前段平緩柳杉林舊鐵道，後段陡下石階，單程下坡為主。',points:[[0,2300,'自忠登山口'],[1.5,2270,'柳杉林段'],[2.4,2290,'舊鐵道微起伏'],[3.2,2250,'舊鐵道段'],[3.7,2200,'涼亭（陡下起點）'],[5,1600,'石階陡下段'],[6.3,1000,'特富野登山口']]}
+];
+const DIFF_LABEL=['','輕鬆','入門','進階','挑戰','艱難'];
+const state={q:'',region:'all',diff:'all',sort:'default',selectedId:null};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function trailStats(t){
+  const pts=t.points;
+  let gain=0,loss=0,maxGrad=0,steep=null;
+  for(let i=1;i<pts.length;i++){
+    const d=pts[i][0]-pts[i-1][0],e=pts[i][1]-pts[i-1][1];
+    if(e>0)gain+=e;else loss+=-e;
+    const g=d>0?Math.abs(e)/(d*1000)*100:0;
+    if(g>maxGrad){maxGrad=g;steep={from:pts[i-1],to:pts[i],grad:g};}
+  }
+  const alts=pts.map(p=>p[1]);
+  const dist=pts[pts.length-1][0]-pts[0][0];
+  const maxAlt=Math.max(...alts),minAlt=Math.min(...alts);
+  return {dist,gain,loss,maxAlt,minAlt,maxGrad,steep,
+    avgGrad:dist>0?gain/(dist*1000)*100:0,
+    timeH:naismith(dist,gain,loss)};
+}
+// Naismith-like: 距離/速度 + 爬升/600；陡下坡加罰（下坡超過 -12° 近似以坡度>21% 計，簡化：loss 每 300m 加 10 分鐘僅在平均陡峭時）
+// 簡化版：time = dist/speed + gain/600 + max(0, loss-gain)/900（淨下坡路線下坡時間）
+function naismith(distKm,gainM,lossM,speedKmh){
+  const speed=speedKmh||4;
+  return distKm/speed + gainM/600 + Math.max(0,(lossM||0)-gainM)/900;
+}
+function difficulty(t){
+  const s=trailStats(t);
+  const distScore=Math.min(30,s.dist*1.2);
+  const gainScore=Math.min(40,s.gain/100*2.2);
+  const altScore=Math.min(15,Math.max(0,s.maxAlt-2500)/100);
+  const techScore=Math.min(15,(t.tech||0)*5);
+  const score=Math.round((distScore+gainScore+altScore+techScore)*10)/10;
+  const level=score<15?1:score<30?2:score<50?3:score<70?4:5;
+  return {score,level,label:DIFF_LABEL[level],parts:{distScore,gainScore,altScore,techScore}};
+}
+function fmtTime(h){
+  if(!isFinite(h)||h<0)return '—';
+  const mins=Math.round(h*60);
+  return Math.floor(mins/60)+' 小時 '+(mins%60)+' 分';
+}
+function profileSVG(t,opts){
+  opts=opts||{};
+  const W=opts.width||640,H=opts.height||220,padL=48,padR=14,padT=16,padB=30;
+  const s=trailStats(t);
+  const yMin=Math.max(0,Math.floor((s.minAlt-150)/100)*100);
+  const yMax=Math.ceil((s.maxAlt+150)/100)*100;
+  const x0=t.points[0][0],x1=t.points[t.points.length-1][0];
+  const X=d=>padL+(d-x0)/((x1-x0)||1)*(W-padL-padR);
+  const Y=a=>padT+(1-(a-yMin)/((yMax-yMin)||1))*(H-padT-padB);
+  const line=t.points.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(' ');
+  const area=`${X(x0).toFixed(1)},${Y(yMin).toFixed(1)} ${line} ${X(x1).toFixed(1)},${Y(yMin).toFixed(1)}`;
+  let grid='';
+  const step=(yMax-yMin)>2000?1000:500;
+  for(let a=Math.ceil(yMin/step)*step;a<=yMax;a+=step){
+    grid+=`<line x1="${padL}" y1="${Y(a)}" x2="${W-padR}" y2="${Y(a)}" stroke="#ffffff22"/><text x="${padL-5}" y="${Y(a)+4}" fill="#93a9b4" font-size="11" text-anchor="end">${a.toLocaleString()}</text>`;
+  }
+  let marks='';
+  if(opts.labels!==false){
+    marks=t.points.filter(p=>p[2]).map(p=>
+      `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3.5" fill="#ffb35c"/><text x="${X(p[0])}" y="${Y(p[1])-8}" fill="#e8f0f2" font-size="10.5" text-anchor="middle">${esc(p[2])} ${p[1].toLocaleString()}m</text>`).join('');
+  }
+  return `<svg class="profile" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t.name)}示意海拔剖面">
+    ${grid}<polygon points="${area}" fill="#b5651d55"/><polyline points="${line}" fill="none" stroke="#ffb35c" stroke-width="2.5"/>${marks}
+    <text x="${padL}" y="${H-8}" fill="#93a9b4" font-size="11">0 km</text>
+    <text x="${W-padR}" y="${H-8}" fill="#93a9b4" font-size="11" text-anchor="end">${s.dist.toFixed(1)} km（示意剖面）</text></svg>`;
+}
+function compareSVG(a,b){
+  const W=640,H=240,padL=48,padR=14,padT=16,padB=30;
+  const sa=trailStats(a),sb=trailStats(b);
+  const yMin=Math.max(0,Math.floor((Math.min(sa.minAlt,sb.minAlt)-150)/100)*100);
+  const yMax=Math.ceil((Math.max(sa.maxAlt,sb.maxAlt)+150)/100)*100;
+  const Y=v=>padT+(1-(v-yMin)/((yMax-yMin)||1))*(H-padT-padB);
+  const lineOf=t=>{
+    const x0=t.points[0][0],span=(t.points[t.points.length-1][0]-x0)||1;
+    return t.points.map(p=>(padL+(p[0]-x0)/span*(W-padL-padR)).toFixed(1)+','+Y(p[1]).toFixed(1)).join(' ');
+  };
+  let grid='';
+  const step=(yMax-yMin)>2000?1000:500;
+  for(let v=Math.ceil(yMin/step)*step;v<=yMax;v+=step)
+    grid+=`<line x1="${padL}" y1="${Y(v)}" x2="${W-padR}" y2="${Y(v)}" stroke="#ffffff22"/><text x="${padL-5}" y="${Y(v)+4}" fill="#93a9b4" font-size="11" text-anchor="end">${v.toLocaleString()}</text>`;
+  return `<svg class="profile" viewBox="0 0 ${W} ${H}" role="img" aria-label="雙步道比較剖面">
+    ${grid}
+    <polyline points="${lineOf(a)}" fill="none" stroke="#ffb35c" stroke-width="2.5"/>
+    <polyline points="${lineOf(b)}" fill="none" stroke="#6ec1e4" stroke-width="2.5"/>
+    <text x="${padL+6}" y="${padT+12}" fill="#ffb35c" font-size="13">— A ${esc(a.name)}（${sa.dist.toFixed(1)} km）</text>
+    <text x="${padL+6}" y="${padT+30}" fill="#6ec1e4" font-size="13">— B ${esc(b.name)}（${sb.dist.toFixed(1)} km）</text>
+    <text x="${padL}" y="${H-8}" fill="#93a9b4" font-size="11">起點 0%</text>
+    <text x="${W-padR}" y="${H-8}" fill="#93a9b4" font-size="11" text-anchor="end">終點 100%（距離正規化，示意）</text></svg>`;
+}
+function filterTrails(f){
+  f=f||state;
+  const q=(f.q||'').trim().toLowerCase();
+  let list=TRAILS.filter(t=>
+    (f.region==='all'||!f.region||t.region===f.region)&&
+    (f.diff==='all'||!f.diff||difficulty(t).level===Number(f.diff))&&
+    (!q||(t.name+' '+t.desc+' '+t.region).toLowerCase().includes(q)));
+  const sort=f.sort||'default';
+  const by=fn=>[...list].sort((x,y)=>fn(y)-fn(x));
+  if(sort==='gainDesc')list=by(t=>trailStats(t).gain);
+  else if(sort==='distDesc')list=by(t=>trailStats(t).dist);
+  else if(sort==='altDesc')list=by(t=>trailStats(t).maxAlt);
+  else if(sort==='diffDesc')list=by(t=>difficulty(t).score);
+  else if(sort==='timeAsc')list=[...list].sort((x,y)=>trailStats(x).timeH-trailStats(y).timeH);
+  return list;
+}
+function kpis(t){
+  const s=trailStats(t),d=difficulty(t);
+  return `<div class="kpis">
+    <div class="kpi"><b>${s.dist.toFixed(1)} km</b><span>距離（單程，約略）</span></div>
+    <div class="kpi"><b>+${s.gain.toLocaleString()} m</b><span>總爬升</span></div>
+    <div class="kpi"><b>${s.maxAlt.toLocaleString()} m</b><span>最高點</span></div>
+    <div class="kpi"><b>${fmtTime(s.timeH)}</b><span>預估時間（Naismith）</span></div>
+    <div class="kpi"><b>${d.level}・${d.label}</b><span>難度（模型 ${d.score} 分）</span></div></div>`;
+}
+function render(){
+  const list=filterTrails();
+  $('resultCount').textContent=`顯示 ${list.length} / ${TRAILS.length} 條步道`;
+  $('empty').hidden=list.length>0;
+  $('grid').innerHTML=list.map(t=>{
+    const d=difficulty(t);
+    return `<button class="card" data-trail="${t.id}">
+      <h3>${t.emoji} ${esc(t.name)}</h3>
+      <div class="badges"><span class="badge">${t.region}部</span><span class="badge d${d.level}">難度 ${d.level}・${d.label}</span><span class="badge">${esc(t.permit)}</span></div>
+      ${profileSVG(t,{height:150,labels:false})}
+      ${kpis(t)}<div class="small">${esc(t.desc)}</div></button>`;
+  }).join('');
+  document.querySelectorAll('[data-trail]').forEach(el=>el.addEventListener('click',()=>selectTrail(el.dataset.trail)));
+}
+function selectTrail(id){
+  const t=TRAILS.find(x=>x.id===id);
+  if(!t)return null;
+  state.selectedId=id;
+  const s=trailStats(t),d=difficulty(t);
+  const segRows=[];
+  for(let i=1;i<t.points.length;i++){
+    const dd=t.points[i][0]-t.points[i-1][0],ee=t.points[i][1]-t.points[i-1][1];
+    segRows.push(`<tr><td>${esc(t.points[i-1][2]||'')} → ${esc(t.points[i][2]||'')}</td><td>${dd.toFixed(1)} km</td><td>${ee>=0?'+':''}${ee} m</td><td>${dd>0?(Math.abs(ee)/(dd*1000)*100).toFixed(0):0}%</td></tr>`);
+  }
+  const el=$('detail');
+  el.innerHTML=`<h2>${t.emoji} ${esc(t.name)} <span class="muted">（${t.region}部・示意剖面）</span></h2>
+    <p class="small">${esc(t.desc)}</p>${kpis(t)}
+    ${profileSVG(t,{height:260})}
+    <table>
+      <tr><th>總下降</th><td>-${s.loss.toLocaleString()} m</td><th>起訖海拔</th><td>${t.points[0][1].toLocaleString()} m → ${t.points[t.points.length-1][1].toLocaleString()} m</td></tr>
+      <tr><th>最陡路段</th><td colspan="3">${s.steep?esc(s.steep.from[2]||'')+' → '+esc(s.steep.to[2]||'')+'，平均坡度約 '+s.steep.grad.toFixed(0)+'%':'—'}（約略）</td></tr>
+      <tr><th>難度拆解</th><td colspan="3">距離 ${d.parts.distScore.toFixed(1)} ＋ 爬升 ${d.parts.gainScore.toFixed(1)} ＋ 高海拔 ${d.parts.altScore.toFixed(1)} ＋ 技術 ${d.parts.techScore.toFixed(1)} ＝ ${d.score} 分（${d.level}・${d.label}，本站模型）</td></tr>
+      <tr><th>許可</th><td colspan="3">${esc(t.permit)}，出發前查官方公告</td></tr>
+    </table>
+    <h3>分段（示意）</h3>
+    <table><tr><th>路段</th><th>距離</th><th>海拔變化</th><th>平均坡度</th></tr>${segRows.join('')}</table>
+    <p class="warn">⚠️ 非官方路線資訊：里程與海拔為示意約略值。出發前請查林業及自然保育署／國家公園署公告，確認封閉、許可與天氣。</p>
+    <button class="ghost" id="detailClose">關閉詳情</button>`;
+  el.classList.add('open');
+  $('detailClose').addEventListener('click',()=>{el.classList.remove('open');state.selectedId=null;});
+  if(el.scrollIntoView)el.scrollIntoView({behavior:'smooth',block:'nearest'});
+  return t;
+}
+function renderCompare(){
+  const a=TRAILS.find(t=>t.id===$('cmpA').value),b=TRAILS.find(t=>t.id===$('cmpB').value);
+  if(!a||!b)return;
+  $('cmpChart').innerHTML=compareSVG(a,b);
+  const rows=[['距離（單程）',t=>trailStats(t).dist.toFixed(1)+' km'],['總爬升',t=>'+'+trailStats(t).gain.toLocaleString()+' m'],
+    ['總下降',t=>'-'+trailStats(t).loss.toLocaleString()+' m'],['最高點',t=>trailStats(t).maxAlt.toLocaleString()+' m'],
+    ['預估時間（Naismith）',t=>fmtTime(trailStats(t).timeH)],['難度（模型）',t=>{const d=difficulty(t);return d.level+'・'+d.label+'（'+d.score+' 分）';}],
+    ['最陡坡度（約略）',t=>trailStats(t).maxGrad.toFixed(0)+'%']];
+  $('cmpTable').innerHTML=`<table><tr><th>項目</th><th>A ${esc(a.name)}</th><th>B ${esc(b.name)}</th></tr>`+
+    rows.map(r=>`<tr><th>${r[0]}</th><td>${r[1](a)}</td><td>${r[1](b)}</td></tr>`).join('')+'</table>';
+}
+function paceCalc(t,opts){
+  opts=opts||{};
+  const speed=opts.speed||4,fitness=opts.fitness||1,packKg=opts.packKg||0,restRatio=opts.restRatio||0;
+  const s=trailStats(t);
+  const base=naismith(s.dist,s.gain,s.loss,speed);
+  const packFactor=1+Math.max(0,packKg-5)*0.02; // 超過5kg每kg +2%時間（約略模型）
+  const moving=base*fitness*packFactor;
+  const total=moving*(1+restRatio);
+  return {base,moving,total,rest:total-moving,packFactor,stats:s};
+}
+function addMinutes(hhmm,mins){
+  const m=/^(\d{1,2}):(\d{2})$/.exec(hhmm||'');
+  if(!m)return null;
+  let total=(Number(m[1])*60+Number(m[2])+Math.round(mins))%1440;
+  if(total<0)total+=1440;
+  return String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0');
+}
+function renderPace(){
+  const t=TRAILS.find(x=>x.id===$('paceTrail').value)||TRAILS[0];
+  const speed=Number($('paceSpeed').value),fitness=Number($('paceFitness').value),
+        packKg=Number($('pacePack').value),restRatio=Number($('paceRest').value),start=$('paceStart').value;
+  $('paceSpeedVal').textContent='（'+speed.toFixed(1)+' km/h）';
+  $('pacePackVal').textContent='（'+packKg+' kg）';
+  const r=paceCalc(t,{speed,fitness,packKg,restRatio});
+  const arrive=addMinutes(start,r.total*60);
+  const turnaround=addMinutes(start,r.total*30); // 中點時間提示（約略）
+  $('paceResult').innerHTML=`<div class="kpis">
+    <div class="kpi"><b>${fmtTime(r.moving)}</b><span>移動時間</span></div>
+    <div class="kpi"><b>${fmtTime(r.rest)}</b><span>休息時間</span></div>
+    <div class="kpi"><b>${fmtTime(r.total)}</b><span>總時間（單程）</span></div>
+    <div class="kpi"><b>${arrive||'—'}</b><span>預估抵達（${esc(start)} 出發）</span></div>
+    <div class="kpi"><b>${turnaround||'—'}</b><span>中點時間（折返參考）</span></div></div>
+    <p class="small">${esc(t.name)}：${r.stats.dist.toFixed(1)} km、爬升 +${r.stats.gain.toLocaleString()} m。背包調整係數 ×${r.packFactor.toFixed(2)}（約略模型）。高山反應、天氣與路況都可能大幅拉長時間，請預留緩衝並設定折返時間。</p>`;
+}
+function fillSelects(){
+  const opts=TRAILS.map(t=>`<option value="${t.id}">${t.emoji} ${esc(t.name)}</option>`).join('');
+  $('cmpA').innerHTML=opts;$('cmpB').innerHTML=opts;$('paceTrail').innerHTML=opts;
+  $('cmpA').value='yushan';$('cmpB').value='xueshan';$('paceTrail').value='yushan';
+}
+$('searchInput').addEventListener('input',e=>{state.q=e.target.value;render();});
+$('regionFilter').addEventListener('change',e=>{state.region=e.target.value;render();});
+$('diffFilter').addEventListener('change',e=>{state.diff=e.target.value;render();});
+$('sortSelect').addEventListener('change',e=>{state.sort=e.target.value;render();});
+['cmpA','cmpB'].forEach(id=>$(id).addEventListener('change',renderCompare));
+['paceTrail','paceSpeed','paceFitness','pacePack','paceStart','paceRest'].forEach(id=>{
+  $(id).addEventListener('input',renderPace);$(id).addEventListener('change',renderPace);
+});
+fillSelects();render();renderCompare();renderPace();
+window.__app={trails:TRAILS,state,trailStats,naismith,difficulty,fmtTime,profileSVG,compareSVG,
+  filterTrails,selectTrail,paceCalc,addMinutes,DIFF_LABEL};
+</script>
+</body>
+</html>
